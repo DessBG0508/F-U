@@ -2,7 +2,11 @@ import { productSitemapEntries } from "@/lib/sitemap-data";
 import { sitemapXml } from "@/lib/seo";
 
 /** GET /sitemap/products.xml — sub-sitemap de todos los productos activos. */
-export const revalidate = 60 * 60 * 24;
+/* NOTA BUILD: el valor debe ser un LITERAL (86400), no una expresión
+ * (60 * 60 * 24). El validador de segment configs de Turbopack (Next 16)
+ * solo acepta literales — una BinaryExpression aborta el build de Vercel
+ * con "Invalid segment configuration export detected". */
+export const revalidate = 86400;
 export const dynamic = "force-static";
 
 export async function GET(): Promise<Response> {

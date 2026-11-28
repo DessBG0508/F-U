@@ -66,3 +66,6 @@ tool-results/
 
 # Contexto de trabajo de agentes (no es código de producción)
 /agent-ctx/
+
+# Artefactos de sincronización manual (nada de zips con el código fuente en public/)
+public/fu-perfumes-github.zip

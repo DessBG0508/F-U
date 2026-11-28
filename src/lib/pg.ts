@@ -93,7 +93,15 @@ function buildSslConfig(): {
     try {
       return {
         rejectUnauthorized: true,
-        ca: readFileSync(path.resolve(process.cwd(), caFile), "utf8"),
+        /* Ruta estática a la subcarpeta supabase/ (path.join con segmento
+         * literal) — requisito del análisis estático de Turbopack (Next 16).
+         * path.resolve(process.cwd(), caFile) — ruta totalmente dinámica —
+         * disparaba "Dynamic filesystem access causes tracing of the whole
+         * project" y arrastraba TODO el proyecto al bundle serverless. */
+        ca: readFileSync(
+          path.join(process.cwd(), "supabase", path.basename(caFile)),
+          "utf8"
+        ),
       };
     } catch (e) {
       console.error(

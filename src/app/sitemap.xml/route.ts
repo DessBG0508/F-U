@@ -11,7 +11,7 @@ import { sitemapXml } from "@/lib/seo";
  * Update diario: Full Route Cache revalida cada 24 h y cualquier mutación
  * del catálogo desde /admin invalida el tag fu-products al instante.
  */
-export const revalidate = 60 * 60 * 24; // 24 h — "update diario via cron"
+export const revalidate = 86400; // 24 h — literal (no 60*60*24): el validador de segment configs de Turbopack no evalúa BinaryExpression
 export const dynamic = "force-static";
 
 export async function GET(): Promise<Response> {
