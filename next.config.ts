@@ -26,7 +26,21 @@ import type { NextConfig } from "next";
 const isProd = process.env.NODE_ENV === "production";
 
 const nextConfig: NextConfig = {
-  output: "standalone",
+  /* DESPLIEGUE — standalone SOLO para auto-hospedaje en VM (server.js).
+   * En Vercel (env VERCEL=1 siempre presente en sus builds) se omite:
+   * Vercel no genera .next/standalone y el `cp` del script legacy rompía
+   * el deploy con BUILD_UTILS_SPAWN_1 tras un next build exitoso. */
+  output: process.env.VERCEL ? undefined : "standalone",
+  /* DESPLIEGUE VERCEL — imprescindible: el CA raíz de Supabase se lee con
+   * readFileSync() usando una ruta tomada de .env (PG_SSL_CA_FILE), y el
+   * file-tracing de Next NO puede detectar lecturas con path dinámico.
+   * Sin esta inclusión, el bundle serverless de /var/task no lleva el
+   * .crt → buildSslConfig() cae al fallback sin CA → el handshake TLS
+   * contra el pooler (cadena "self signed" para Node) RECHAZA la
+   * conexión → toda la DB inaccesible en producción. */
+  outputFileTracingIncludes: {
+    "/**": ["./supabase/ca-root-cert.crt"],
+  },
   typescript: {
     ignoreBuildErrors: true,
   },
