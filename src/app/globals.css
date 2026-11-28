@@ -1,0 +1,619 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-inter);
+  --font-serif: var(--font-cormorant);
+  --font-mono: var(--font-geist-mono);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  /* F&U palette — pearl canvas with gold, silver & iridescent blue universes */
+  --color-pearl: #fbf6f2;
+  --color-pearl-deep: #f3eae2;
+  --color-ink: #2a1f26;
+  --color-gold: #b89968;
+  --color-gold-bright: #d4af37;
+  --color-gold-deep: #8b6f47;
+  --color-gold-soft: #f4dcc0;
+  --color-gold-line: #d9c3a3; /* borde dorado (badges "Últimas uds") — A4 */
+  --color-gold-tint: #f3e8d8; /* fondo dorado apagado (admin) — A4 */
+  --color-success: #4f7247; /* verde validación admin — A4 */
+  --color-success-soft: #e9f0e6;
+  --color-success-line: #bdd3b6;
+  --color-silver: #b0b0b0;
+  --color-silver-mid: #8b8b8b;
+  --color-silver-deep: #5e5e5e;
+  --color-silver-soft: #f0f0f0;
+  --color-ocean: #1e3a8a;
+  --color-ocean-bright: #2563eb;
+  --color-ocean-holo: #06b6d4;
+  --color-ocean-soft: #67e8f9;
+  --color-blush: #e8c5c0;
+
+  /* ============ DESIGN TOKENS — AUDITORÍA A4/A5 ============
+   * Tokens formales del sistema F&U (usar SIEMPRE estas variables;
+   * valores hardcoded solo como excepción documentada).
+   * Documentación completa: docs/DESIGN-TOKENS.md */
+
+  /* Radios — 4 niveles: pill | card | sheet | media */
+  --radius-pill: 999px;  /* botones, chips, inputs redondos */
+  --radius-card: 1.25rem;  /* cards, tiles de producto */
+  --radius-sheet: 2rem;  /* drawers, secciones grandes, modales */
+  --radius-media: 1.75rem;  /* imágenes destacadas, hero */
+
+  /* Sombras — 4 elevaciones coherentes (tinte del tinta, no gris puro) */
+  --shadow-sm: 0 6px 18px -10px rgba(42, 31, 38, 0.18);  /* hover sutil, chips */
+  --shadow-md: 0 20px 50px -30px rgba(42, 31, 38, 0.35);  /* cards flotantes */
+  --shadow-lg: 0 40px 70px -28px rgba(42, 31, 38, 0.40);  /* media hero */
+  --shadow-gold: 0 16px 36px -14px rgba(184, 153, 104, 0.70);  /* CTA dorado */
+
+  /* Transiciones — micro 150ms · UI 200ms · narrativa 300ms + easing marca */
+  --ease-brand: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 150ms;
+  --duration-ui: 200ms;
+  --duration-slow: 300ms;
+
+  /* Espaciado de secciones (el escala 4px de Tailwind sigue vigente) */
+  --space-section-y: 4rem;  /* py-16 móvil */
+  --space-section-y-lg: 6rem;  /* lg:py-24 desktop */
+  --space-gutter: 1.5rem;  /* px-6 contenedores */
+  --space-gutter-lg: 2rem;  /* px-8 desktop */
+}
+
+:root {
+  --radius: 1rem;
+  --background: #fbf6f2;
+  --foreground: #2a1f26;
+  --card: #fffdfb;
+  --card-foreground: #2a1f26;
+  --popover: #fffdfb;
+  --popover-foreground: #2a1f26;
+  --primary: #2a1f26;
+  --primary-foreground: #fbf6f2;
+  --secondary: #f4dcc0;
+  --secondary-foreground: #2a1f26;
+  --muted: #f3eae2;
+  --muted-foreground: #8c7a6b;
+  --accent: #f4dcc0;
+  --accent-foreground: #2a1f26;
+  --destructive: #a63d2f;
+  --border: #e8dbcf;
+  --input: #e8dbcf;
+  --ring: #b89968;
+  --chart-1: #b89968;
+  --chart-2: #b0b0b0;
+  --chart-3: #1e3a8a;
+  --chart-4: #d4af37;
+  --chart-5: #e8c5c0;
+  --sidebar: #fffdfb;
+  --sidebar-foreground: #2a1f26;
+  --sidebar-primary: #2a1f26;
+  --sidebar-primary-foreground: #fbf6f2;
+  --sidebar-accent: #f4dcc0;
+  --sidebar-accent-foreground: #2a1f26;
+  --sidebar-border: #e8dbcf;
+  --sidebar-ring: #b89968;
+}
+
+.dark {
+  --background: #2a1f26;
+  --foreground: #fbf6f2;
+  --card: #342631;
+  --card-foreground: #fbf6f2;
+  --popover: #342631;
+  --popover-foreground: #fbf6f2;
+  --primary: #d4af37;
+  --primary-foreground: #2a1f26;
+  --secondary: #3d2f3a;
+  --secondary-foreground: #fbf6f2;
+  --muted: #3d2f3a;
+  --muted-foreground: #b0a499;
+  --accent: #3d2f3a;
+  --accent-foreground: #fbf6f2;
+  --destructive: #e05c48;
+  --border: rgba(251, 246, 242, 0.1);
+  --input: rgba(251, 246, 242, 0.15);
+  --ring: #b89968;
+  --chart-1: #d4af37;
+  --chart-2: #b0b0b0;
+  --chart-3: #67e8f9;
+  --chart-4: #b89968;
+  --chart-5: #e8c5c0;
+  --sidebar: #342631;
+  --sidebar-foreground: #fbf6f2;
+  --sidebar-primary: #d4af37;
+  --sidebar-primary-foreground: #2a1f26;
+  --sidebar-accent: #3d2f3a;
+  --sidebar-accent-foreground: #fbf6f2;
+  --sidebar-border: rgba(251, 246, 242, 0.1);
+  --sidebar-ring: #b89968;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "ss01", "cv11";
+  }
+  ::selection {
+    background: rgba(212, 175, 55, 0.35);
+    color: #2a1f26;
+  }
+  /* AUDITORÍA A8 — Tailwind v4 quitó cursor:pointer del preflight para
+   * <button>: se restaura para todo lo clicable y se distingue disabled. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href],
+  summary,
+  label:has(input[type="checkbox"]),
+  label:has(input[type="radio"]) {
+    cursor: pointer;
+  }
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    cursor: auto;
+  }
+}
+
+/* ---------- F&U Design System ---------- */
+
+.kicker {
+  @apply uppercase tracking-[0.35em] text-[11px] font-medium;
+}
+
+.font-display {
+  font-family: var(--font-cormorant), Georgia, serif;
+}
+
+.text-gold-gradient {
+  background: linear-gradient(
+    110deg,
+    #8b6f47 0%,
+    #d4af37 30%,
+    #f7e8c6 50%,
+    #d4af37 70%,
+    #8b6f47 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: fu-shimmer 7s linear infinite;
+}
+
+.bg-gold-gradient {
+  background: linear-gradient(
+    120deg,
+    #b89968 0%,
+    #d4af37 40%,
+    #f4dcc0 75%,
+    #b89968 100%
+  );
+  background-size: 200% auto;
+  transition: background-position 0.6s ease;
+}
+
+.bg-gold-gradient:hover {
+  background-position: right center;
+}
+
+.text-stroke-gold {
+  -webkit-text-stroke: 1px rgba(139, 111, 71, 0.22);
+  color: transparent;
+}
+
+/* ---------- Silver universe (Hombre) ---------- */
+
+.text-silver-gradient {
+  background: linear-gradient(
+    110deg,
+    #5e5e5e 0%,
+    #9a9a9a 30%,
+    #ececec 50%,
+    #9a9a9a 70%,
+    #5e5e5e 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: fu-shimmer 7s linear infinite;
+}
+
+.bg-silver-gradient {
+  background: linear-gradient(
+    120deg,
+    #8f8f8f 0%,
+    #c9c9c9 40%,
+    #efefef 75%,
+    #8f8f8f 100%
+  );
+  background-size: 200% auto;
+  transition: background-position 0.6s ease;
+}
+
+.bg-silver-gradient:hover {
+  background-position: right center;
+}
+
+/* ---------- Iridescent blue universe (Unisex) ---------- */
+
+.text-ocean-gradient {
+  background: linear-gradient(
+    110deg,
+    #1e3a8a 0%,
+    #2563eb 28%,
+    #67e8f9 50%,
+    #06b6d4 72%,
+    #1e3a8a 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: fu-shimmer 7s linear infinite;
+}
+
+.bg-ocean-gradient {
+  background: linear-gradient(
+    120deg,
+    #1e3a8a 0%,
+    #2563eb 45%,
+    #06b6d4 80%,
+    #1e3a8a 100%
+  );
+  background-size: 200% auto;
+  transition: background-position 0.6s ease;
+}
+
+.bg-ocean-gradient:hover {
+  background-position: right center;
+}
+
+/* ---------- Blush universe (Kits) ---------- */
+
+.text-blush-gradient {
+  background: linear-gradient(
+    110deg,
+    #a8746c 0%,
+    #d8a49c 30%,
+    #f7e3df 50%,
+    #d8a49c 70%,
+    #a8746c 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: fu-shimmer 7s linear infinite;
+}
+
+.bg-blush-gradient {
+  background: linear-gradient(
+    120deg,
+    #e8c5c0 0%,
+    #f2d9d5 45%,
+    #f7e8e4 80%,
+    #e8c5c0 100%
+  );
+  background-size: 200% auto;
+  transition: background-position 0.6s ease;
+}
+
+.bg-blush-gradient:hover {
+  background-position: right center;
+}
+
+.text-stroke-pearl {
+  -webkit-text-stroke: 1px rgba(251, 246, 242, 0.14);
+  color: transparent;
+}
+
+.glass {
+  background: rgba(255, 253, 251, 0.6);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(42, 31, 38, 0.07);
+}
+
+/* Variante más opaca para el navbar con scroll: al 60% se leía el
+ * contenido que pasaba por debajo (chips de filtros, botones) y en
+ * móvil colisionaba con el logo. */
+.glass-strong {
+  background: rgba(251, 246, 242, 0.88);
+  backdrop-filter: blur(20px) saturate(1.15);
+  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  border: 1px solid rgba(42, 31, 38, 0.07);
+}
+
+.glass-dark {
+  background: rgba(251, 246, 242, 0.05);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(251, 246, 242, 0.12);
+}
+
+.hairline {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(139, 111, 71, 0.45),
+    transparent
+  );
+}
+
+.fu-grain {
+  position: relative;
+}
+.fu-grain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0.045'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.fu-grain-light::before {
+  mix-blend-mode: screen;
+  opacity: 0.35;
+}
+
+@keyframes fu-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  animation: fu-marquee 32s linear infinite;
+}
+
+@keyframes fu-shimmer {
+  0% {
+    background-position: 200% center;
+  }
+  100% {
+    background-position: -200% center;
+  }
+}
+
+@keyframes fu-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
+}
+
+.animate-float {
+  animation: fu-float 6s ease-in-out infinite;
+}
+
+/* Custom scrollbar */
+.fu-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(184, 153, 104, 0.6) transparent;
+}
+.fu-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.fu-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.fu-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(#b89968, #d4af37);
+  border-radius: 99px;
+}
+
+/* Swiper coverflow overrides */
+.fu-carousel .swiper-pagination-bullet {
+  background: #b89968;
+  opacity: 0.3;
+  width: 8px;
+  height: 8px;
+  transition: all 0.35s ease;
+}
+.fu-carousel .swiper-pagination-bullet-active {
+  opacity: 1;
+  width: 26px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b89968, #d4af37);
+}
+.fu-carousel .swiper-slide {
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.fu-slide-shadow {
+  box-shadow: 0 40px 70px -28px rgba(42, 31, 38, 0.4);
+}
+.swiper-button-disabled {
+  opacity: 0.35 !important;
+  pointer-events: none;
+}
+
+/* Elegant focus ring */
+.focusable:focus-visible {
+  outline: 2px solid rgba(212, 175, 55, 0.7);
+  outline-offset: 2px;
+}
+
+/* Navbar — entrada suave 100% CSS (sin estado inicial oculto: el HTML SSR
+ * ya llega visible; la animación solo baja la opacidad y desliza 12px,
+ * nunca traslada la barra fuera del viewport). */
+@keyframes fu-nav-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.fu-nav-enter {
+  animation: fu-nav-enter 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fu-nav-enter {
+    animation: none;
+  }
+}
+
+/* fu-refresh */
+
+/* Rich text editable (CMS) */
+.fu-prose {
+  line-height: 1.7;
+}
+.fu-prose strong {
+  font-weight: 600;
+  color: var(--color-ink, #2a1f26);
+}
+.fu-prose em {
+  font-style: italic;
+}
+.fu-prose a {
+  color: #8b6f47;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fu-prose ul {
+  list-style: disc;
+  padding-left: 1.2rem;
+}
+.fu-prose ol {
+  list-style: decimal;
+  padding-left: 1.3rem;
+}
+.fu-prose h2,
+.fu-prose h3 {
+  font-family: var(--font-cormorant), Georgia, serif;
+  font-weight: 600;
+}
+.fu-prose h2 {
+  font-size: 1.35em;
+}
+.fu-prose h3 {
+  font-size: 1.15em;
+}
+
+/* =====================================================================
+ * REVEAL SIN JAVASCRIPT — velocidad percibida
+ * Las animaciones de entrada viven en CSS (no en framer-motion):
+ * el contenido es visible en cuanto llega el HTML, sin esperar a que
+ * React hidrate. Con prefers-reduced-motion se muestran directo.
+ * ===================================================================== */
+@keyframes fu-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fu-reveal {
+  animation: fu-fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Delays escalonados (stagger) para grids y hero copy — cortos para que
+ * todo el contenido sea visible < 0.4 s tras llegar el HTML */
+.fu-reveal-d1 {
+  animation-delay: 0.05s;
+}
+.fu-reveal-d2 {
+  animation-delay: 0.1s;
+}
+.fu-reveal-d3 {
+  animation-delay: 0.15s;
+}
+.fu-reveal-d4 {
+  animation-delay: 0.2s;
+}
+.fu-reveal-d5 {
+  animation-delay: 0.25s;
+}
+
+/* Fundido de la imagen principal al cambiar de formato (ml) — CSS puro:
+ * se reproduce al remontar por `key`, sin esperar hidratación. */
+@keyframes fu-img-swap {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.fu-img-swap {
+  animation: fu-img-swap 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fu-img-swap {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fu-reveal {
+    animation: none;
+  }
+}

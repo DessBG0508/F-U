@@ -1,0 +1,525 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/* =====================================================================
+ * CATÁLOGO SEPHORA-GRADE — modelo normalizado.
+ *  · categories: árbol jerárquico (Mujer > Floral, Hombre > Cuero…)
+ *  · products: ficha maestra con SKU
+ *  · product_variants: 30/50/100 ml con precio y STOCK POR VARIANTE
+ *  · product_images: galería (front/back/lifestyle) con imagen primaria
+ *  · product_notes: pirámide olfativa (salida · corazón · fondo)
+ *  · product_reviews: reseñas 1-5 con badge "compra verificada"
+ *  · collections + collection_products: Novedades Otoño 2026, etc.
+ * La tabla Product legacy (sizes JSON) queda como respaldo histórico.
+ * ===================================================================== */
+
+model Category {
+  id         String     @id @default(cuid())
+  slug       String     @unique
+  name       String
+  themeColor String     @default("#b89968")
+  parentId   String?
+  parent     Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children   Category[] @relation("CategoryTree")
+  sortOrder  Int        @default(0)
+  isVirtual  Boolean    @default(false) // Novedades/Ofertas: agregadas por flags
+  products   CatalogProduct[]
+}
+
+model CatalogProduct {
+  id          String   @id @default(cuid())
+  sku         String   @unique
+  slug        String   @unique
+  name        String
+  subtitle    String   @default("")
+  brand       String   @default("F&U Perfumes")
+  description String
+  categoryId  String
+  category    Category @relation(fields: [categoryId], references: [id])
+  family      String // CITRICO | FLORAL | ORIENTAL | AMADERADO | ACUATICO | GOURMAND | CUERO | MINERAL | KIT
+  format      String   @default("PERFUME") // PERFUME | ELIXIR | MIST | KIT
+  duration    String   @default("8-10 horas")
+  projection  String   @default("Moderada-Alta")
+  isActive    Boolean  @default(true)
+  isFeatured  Boolean  @default(false)
+  isNew       Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  variants    ProductVariant[]
+  images      ProductImage[]
+  notes       ProductNote[]
+  reviews     ProductReview[]
+  collections CollectionProduct[]
+
+  // Índices de escalabilidad: listados por categoría/familia y storefront
+  @@index([categoryId, isActive])
+  @@index([isActive])
+  @@index([family, isActive])
+}
+
+model ProductVariant {
+  id        String  @id @default(cuid())
+  productId String
+  product   CatalogProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sizeMl    Int
+  price     Int
+  oldPrice  Int?
+  stock     Int     @default(0)
+  sku       String  @unique
+  barcode   String?
+  isDefault Boolean @default(false)
+
+  @@unique([productId, sizeMl])
+  @@index([productId]) // lookup de variantes por producto (ficha PDP)
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  product   CatalogProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String  @default("")
+  sortOrder Int     @default(0)
+  isPrimary Boolean @default(false)
+
+  @@index([productId]) // galería por producto
+}
+
+model ProductNote {
+  id         String  @id @default(cuid())
+  productId  String
+  product    CatalogProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  noteType   String // salida | corazon | fondo
+  ingredient String
+  sortOrder  Int     @default(0)
+
+  @@index([productId])
+}
+
+model ProductReview {
+  id           String   @id @default(cuid())
+  productId    String
+  product      CatalogProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId       String?
+  authorName   String
+  rating       Int // 1..5
+  title        String   @default("")
+  body         String
+  isVerified   Boolean  @default(false) // compró el producto (orden pagada)
+  helpfulCount Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  @@index([productId])
+  @@index([productId, createdAt]) // reseñas recientes por producto (PDP)
+  @@index([isVerified]) // badge "compra verificada" / moderación
+}
+
+model Collection {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  description String  @default("")
+  bannerUrl   String  @default("")
+  products    CollectionProduct[]
+}
+
+model CollectionProduct {
+  collectionId String
+  collection   Collection      @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  productId    String
+  product      CatalogProduct  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, productId])
+  @@index([productId]) // colecciones que contienen un producto (reverse lookup)
+}
+
+model Product {
+  id           String   @id @default(cuid())
+  slug         String   @unique
+  name         String
+  subtitle     String
+  category     String // MUJER | HOMBRE | UNISEX | KIT
+  family       String // CITRICO | FLORAL | ORIENTAL | AMADERADO | ACUATICO | GOURMAND | CUERO | MINERAL | KIT
+  type         String // PERFUME | ELIXIR | MIST | KIT
+  description  String
+  notesTop     String
+  notesHeart   String
+  notesBase    String
+  duration     String
+  projection   String
+  sizes        String // JSON: [{ ml, label?, price }]
+  price        Int
+  comparePrice Int?
+  isNew        Boolean  @default(false)
+  featured     Boolean  @default(false)
+  active       Boolean  @default(true)
+  rating       Float    @default(4.5)
+  reviews      Int      @default(32)
+  image        String
+  createdAt    DateTime @default(now())
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  phone        String?
+  passwordHash String
+  role         String    @default("CLIENTE")
+  totpSecret   String? // secreto TOTP cifrado (AES-256-GCM con AUTH_SECRET)
+  totpEnabled  Boolean   @default(false)
+  blockedAt    DateTime? // bloqueo de usuario problemático (moderación)
+  blockedReason String? // motivo del bloqueo (bitácora)
+  cancelledAt  DateTime? // baja ARCO (soft delete, anonimiza tras 90 días)
+  anonymizedAt DateTime? // derecho al olvido ejecutado
+  emailVerifiedAt DateTime? // verificación de email tras registro (welcome)
+  createdAt    DateTime  @default(now())
+  orders       Order[]
+  roles        UserRole[]
+}
+
+/* =====================================================================
+ * RBAC GRANULAR (roles, role_permissions, user_roles)
+ * Recursos: products · orders · users · subscribers · settings · audit_logs
+ * Acciones: read · create · update · delete · export
+ * ===================================================================== */
+
+model Role {
+  id          String           @id // superadmin | admin | editor | finance | support | customer
+  name        String
+  description String           @default("")
+  position    Int              @default(0)
+  permissions RolePermission[]
+  users       UserRole[]
+}
+
+model RolePermission {
+  id       String @id @default(cuid())
+  roleId   String
+  role     Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  resource String // products | orders | users | subscribers | settings | audit_logs
+  actions  String // CSV: "read,create,update,delete,export"
+  @@unique([roleId, resource])
+}
+
+model UserRole {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId     String
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedBy String?
+  assignedAt DateTime @default(now())
+  @@unique([userId, roleId])
+}
+
+/* Bitácora de seguridad y acciones administrativas (SECURITY.md) */
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  userEmail String?
+  action    String // p.ej. admin.order_status_changed · auth.login_failed
+  resource  String? // p.ej. referencia de pedido o id de producto
+  details   String? // JSON con contexto adicional
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([action])
+  @@index([userEmail])
+  @@index([createdAt])
+}
+
+/* Sesiones revocadas (logout) hasta su expiración natural */
+model RevokedToken {
+  sid       String   @id
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+model Order {
+  id        String   @id @default(cuid())
+  reference String   @unique
+  customer  String
+  phone     String
+  email     String?
+  items     String // JSON
+  total     Int
+  status    String   @default("POR_ENCARGO") // POR_ENCARGO | pendiente_pago | comprobante_subido | pago_rechazado | pago_confirmado | en_produccion | EN_TALLER | LISTO | ENTREGADO
+  paymentMethod    String  @default("POR_CONFIRMAR")
+  paymentConfirmed Boolean @default(false)
+  user      User?    @relation(fields: [userId], references: [id])
+  userId    String?
+  payments  Payment[]
+  createdAt DateTime @default(now())
+
+  // Panel admin: "pedidos de X por estado" + feed cronológico global
+  @@index([userId, status, createdAt])
+  @@index([createdAt])
+}
+
+/* =====================================================================
+ * SISTEMA DE PAGOS HÍBRIDO — transferencia con validación manual.
+ *  · payment_methods: cuentas bancarias editables desde /admin/pagos
+ *  · payments: intento de pago por pedido (referencia FU-XXXXXX,
+ *    comprobante ≤5MB, 72 h para subirlo, validado/rechazado por admin)
+ *  · La tarjeta futura NUNCA toca estas tablas (tokenización externa);
+ *    los proveedores se integran vía src/lib/payments/provider.ts
+ * ===================================================================== */
+
+model PaymentMethod {
+  id            String    @id @default(cuid())
+  bankName      String
+  accountHolder String
+  accountNumber String    @default("")
+  clabe         String    @default("")
+  swift         String    @default("")
+  instructions  String    @default("")
+  isActive      Boolean   @default(true)
+  displayOrder  Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  payments      Payment[]
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  orderId         String
+  order           Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  methodId        String?
+  method          PaymentMethod? @relation(fields: [methodId], references: [id])
+  amount          Int
+  currency        String        @default("MXN")
+  reference       String        @unique // FU-XXXXXX — concepto de la transferencia
+  attempt         Int           @default(1) // reintentos tras un rechazo
+  status          String        @default("pendiente") // pendiente | validado | rechazado
+  comprobanteUrl  String? // data URL (imagen/PDF ≤ 5MB) — se sirve bajo demanda
+  comprobanteName String?
+  comprobanteType String?
+  expiresAt       DateTime // 72 h para subir el comprobante
+  validatedBy     String? // email del admin que validó/rechazó
+  validatedAt     DateTime?
+  rejectionReason String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([orderId])
+  @@index([status])
+}
+
+model Subscriber {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  source       String    @default("footer")
+  status       String    @default("CONFIRMED") // PENDING | CONFIRMED | RE_PERMISSION
+  confirmToken String?   @unique // doble opt-in
+  confirmedAt  DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([status]) // filtro por estado en /admin/newsletter
+}
+
+model SiteSettings {
+  id        Int      @id @default(1)
+  data      String // JSON con toda la configuración editable
+  updatedAt DateTime @updatedAt
+}
+
+/* =====================================================================
+ * SITE_SETTINGS key-value (CMS sin tocar código)
+ *  · key:   clave única (ej: "social.instagram.url")
+ *  · value: JSON codificado (string | json | image | rich_text…)
+ *  · type:  string | url | email | phone | image | rich_text | boolean | json
+ *  · group: general | social | contact | payment | hero | homepage |
+ *           newsletter | seo | legal
+ *  Caché en memoria con invalidación al escribir (settings-store.ts).
+ *  La fila única de SiteSettings queda como respaldo de la migración.
+ * ===================================================================== */
+
+model SiteSetting {
+  key       String   @id
+  value     String   @default("null")
+  type      String   @default("string")
+  group     String   @default("general")
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}
+
+/* =====================================================================
+ * BANNERS programados — CMS
+ *  position: hero | medium | side
+ *  Activación automática por fecha: isActive && start ≤ ahora ≤ fin
+ *  (se evalúa al LEER, sin cron: el banner de Black Friday se activa solo)
+ * ===================================================================== */
+
+model Banner {
+  id        String    @id @default(cuid())
+  position  String    @default("medium")
+  imageUrl  String
+  linkUrl   String    @default("")
+  alt       String    @default("")
+  startDate DateTime?
+  endDate   DateTime?
+  isActive  Boolean   @default(true)
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+/* =====================================================================
+ * PRIVACIDAD · LFPDPPP / GDPR (COMPLIANCE)
+ * ===================================================================== */
+
+/* Solicitudes ARCO: Acceso · Rectificación · Cancelación · Oposición.
+   SLA de respuesta: 72 h (LFPDPPP Art. 28) — las acciones automáticas
+   se resuelven al instante y quedan registradas. */
+model PrivacyRequest {
+  id         String    @id @default(cuid())
+  userId     String? // usuario autenticado que la solicitó
+  userEmail  String? // correo del titular (o del titular anonimizado)
+  type       String // ACCESS | RECTIFY | CANCEL | OPPOSE
+  status     String    @default("RESOLVED") // PENDING | RESOLVED | REJECTED
+  details    String? // JSON: campos, canal, resultado
+  resolvedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([type])
+  @@index([status])
+  @@index([createdAt])
+}
+
+/* Registro INMUTABLE de consentimientos (append-only):
+   cada cambio crea una fila nueva — nunca se actualiza ni borra
+   (salvo purga por retención). Propósito ∈ esencial | analiticas |
+   marketing | newsletter · version = versión del aviso de privacidad. */
+model Consent {
+  id        String   @id @default(cuid())
+  userId    String? // titular autenticado (cookies anónimas → null)
+  subject   String? // correo del titular no autenticado (newsletter)
+  purpose   String // essential | analytics | marketing | newsletter
+  granted   Boolean
+  ip        String?
+  userAgent String?
+  version   String   @default("1.0")
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([subject])
+  @@index([purpose])
+}
+
+/* =====================================================================
+ * ANALYTICS — eventos custom (add_to_cart, checkout_start,
+ * checkout_complete, newsletter_signup, search, product_view…)
+ * Se almacenan localmente y se reenvían a GA4 Mixpanel si hay creds.
+ * ===================================================================== */
+
+model AnalyticsEvent {
+  id        String   @id @default(cuid())
+  name      String // add_to_cart | checkout_start | checkout_complete | newsletter_signup | search | product_view
+  props     String   @default("{}") // JSON libre (productId, value, items…)
+  sessionId String   @default("") // id anónimo por visitante (cookie fu_sid_anon)
+  userId    String?
+  path      String   @default("")
+  referrer  String   @default("")
+  userAgent String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([name])
+  @@index([createdAt])
+  @@index([sessionId])
+}
+
+/* =====================================================================
+ * INFRAESTRUCTURA DE EMAIL — transaccional + marketing
+ *  · email_messages: cola durable (pending|sent|failed|cancelled) con
+ *    reintentos exponenciales (next_attempt_at) y snapshot HTML para
+ *    vista previa / reenvío desde /admin/emails.
+ *  · email_events: opens, clicks y bajas (unsubscribe) por mensaje.
+ *  · password_reset_tokens: hash del token (30 min, un solo uso).
+ *  · cart_pings: snapshot del carrito para email de carrito abandonado.
+ *  La cola vive en src/lib/mail-queue.ts; el store dual-backend en
+ *  src/lib/emails-store.ts. Proveedores: Resend (transaccional) y
+ *  Brevo (marketing) vía REST — fallback dev sin credenciales.
+ * ===================================================================== */
+
+model EmailMessage {
+  id            String    @id @default(cuid())
+  to            String
+  subject       String
+  template      String // welcome | order_received | payment_instructions | payment_confirmed | payment_rejected | order_in_production | order_ready | order_delivered | newsletter_welcome | newsletter_weekly | abandoned_cart | password_reset | arco_request | comprobante_received | account_cancelled
+  category      String    @default("transaccional") // transaccional | marketing
+  status        String    @default("pending") // pending | sent | failed | cancelled
+  provider      String    @default("dev") // resend | brevo | dev
+  providerId    String?
+  error         String?
+  attempts      Int       @default(0)
+  maxAttempts   Int       @default(5)
+  nextAttemptAt DateTime  @default(now())
+  payload       String    @default("{}") // variables de la plantilla (JSON)
+  html          String // snapshot renderizado (preview admin + reenvío)
+  text          String    @default("")
+  opens         Int       @default(0)
+  clicks        Int       @default(0)
+  lastOpenAt    DateTime?
+  lastClickAt   DateTime?
+  userId        String?
+  orderId       String? // referencia FU-XXXXXX
+  sentAt        DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  events        EmailEvent[]
+
+  @@index([status, nextAttemptAt])
+  @@index([template])
+  @@index([to])
+  @@index([createdAt])
+  @@index([orderId])
+}
+
+model EmailEvent {
+  id        String       @id @default(cuid())
+  messageId String
+  message   EmailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  type      String // open | click | unsubscribe
+  url       String?
+  userAgent String       @default("")
+  ip        String?
+  createdAt DateTime     @default(now())
+
+  @@index([messageId])
+  @@index([type, createdAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique // sha256 hex del token — el token plano NUNCA se guarda
+  userId    String
+  expiresAt DateTime // 30 minutos
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, expiresAt])
+}
+
+model CartPing {
+  sid         String    @id // sessionId anónimo (fu_anon_sid) o "user:<uid>"
+  email       String? // presente si hay sesión — sin email no se puede enviar
+  userName    String?
+  items       String    @default("[]") // JSON [{name,sizeLabel,qty,price}]
+  itemsCount  Int       @default(0)
+  total       Int       @default(0)
+  convertedAt DateTime? // checkout completado → no enviar abandoned_cart
+  lastEmailAt DateTime? // dedup: máx 1 email abandonado por 24 h
+  updatedAt   DateTime  @updatedAt
+}
