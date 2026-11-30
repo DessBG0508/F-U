@@ -7,12 +7,22 @@ import { organizationJsonLd, websiteJsonLd } from "@/lib/seo";
 import type { Product } from "@/lib/types";
 
 /**
- * Home con ISR: revalidate 30 s + unstable_cache(tags: fu-products).
- * Los cambios del hero/settings se ven "en vivo" en ≤30 s (criterio de
- * aceptación) sin deploy; el catálogo además se revalida bajo demanda
- * al mutar desde /admin (revalidateTag en invalidateCatalogCache).
+ * RENDER DINÁMICO con datos cacheados — fix producción 2025 (ISR roto).
+ *
+ * ANTES: home con ISR `revalidate = 30` + unstable_cache(tags: fu-products).
+ * En el deploy real de Vercel (Next 16.4) la revalidación SWR de fondo dejó
+ * de aterrizar: al editar el catálogo desde /admin, `revalidateTag` marcaba
+ * las entradas como STALE y el edge servía el HTML congelado del build para
+ * siempre (x-vercel-cache: STALE con age creciente, p. ej. 357→1123 s) —
+ * el visitante veía productos viejos aunque la DB ya tuviera los cambios.
+ *
+ * AHORA: force-dynamic + datos por unstable_cache (TTL 5 min + invalidación
+ * por tag en invalidateCatalogCache al mutar). Cada render lee la capa de
+ * caché (memoria, ~0 ms caliente) y refleja las ediciones del panel al
+ * instante; el peor caso (tag sin propagar) caduca en ≤5 min. Sin caché de
+ * página en el edge: correctitud > caching para un catálogo administrable.
  */
-export const revalidate = 30;
+export const dynamic = "force-dynamic";
 
 export default async function Home() {
   let products: Product[] = [];
