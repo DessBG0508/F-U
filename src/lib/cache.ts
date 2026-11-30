@@ -14,7 +14,7 @@
  *
  * Namespaces con estadísticas hit/miss (expuestas en /api/health para
  * verificar el criterio "cache hit ratio > 80%"):
- *   settings  → CMS completo   (TTL 1 h, invalidado al escribir)
+ *   settings  → CMS completo   (TTL 10 min, invalidado al escribir)
  *   products  → catálogo       (TTL 5 min, invalidado al mutar)
  *   search    → índice de búsqueda (TTL 5 min, invalidado al mutar)
  *   sessions  → sesiones y sid revocados
@@ -36,7 +36,12 @@ export const CACHE_BACKEND: "upstash" | "memory" =
   UPSTASH_URL && UPSTASH_TOKEN ? "upstash" : "memory";
 
 export const CACHE_TTL = {
-  settings: 60 * 60 * 1000, // 1 hora — invalidada al guardar desde /admin
+  /* 10 min (antes 1 h) — el backend memory invalida SOLO en el proceso que
+   * muta: en Vercel /admin y / corren en lambdas distintas y sin Upstash la
+   * invalidación no cruza instancias. Con renders por petición, este TTL es
+   * el techo de frescura del CMS (settings, banners, métodos de pago) en el
+   * storefront. 10 min acota el desfase sin pasar del pooler. */
+  settings: 10 * 60 * 1000,
   products: 5 * 60 * 1000, // 5 minutos — invalidada al mutar catálogo
   search: 5 * 60 * 1000, // índice de búsqueda reconstruido cada 5 min
   session: 2 * 60 * 1000, // snapshot de sesión (revalida contra DB cada 2 min)

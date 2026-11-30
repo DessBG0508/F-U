@@ -12,7 +12,12 @@ import {
   siteUrl,
 } from "@/lib/seo";
 
-export const revalidate = 30;
+/* Dinámico con datos cacheados (ver detalle en src/app/page.tsx): la ISR
+ * con revalidateTag dejó de revalidar en Vercel y las fichas sin
+ * generateStaticParams ya renderizaban por petición (no-store). Con
+ * force-dynamic el render explícito lee unstable_cache (TTL 5 min +
+ * invalidación por tag al mutar) — la ficha siempre refleja la DB. */
+export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ slug: string }> };
 

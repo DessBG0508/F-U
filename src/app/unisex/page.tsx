@@ -5,7 +5,11 @@ import { getProductsTagged } from "@/lib/cached-queries";
 import { pageMetadata } from "@/lib/seo";
 import { THEMES, THEME_ORDER, type SiblingLink } from "@/lib/themes";
 
-export const revalidate = 30;
+/* Dinámico con datos cacheados (ver detalle en src/app/page.tsx): la ISR
+ * con revalidateTag dejó de revalidar en Vercel — las categorías quedaban
+ * STALE-forever mostrando el catálogo congelado del build. force-dynamic
+ * + unstable_cache refleja las ediciones de /admin al instante. */
+export const dynamic = "force-dynamic";
 
 export const metadata = pageMetadata({
   /* Sin "| F&U Perfumes": el template del layout añade la marca. */

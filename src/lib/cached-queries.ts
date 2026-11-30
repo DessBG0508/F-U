@@ -18,8 +18,12 @@ import type { CatalogProductDetail, Product } from "@/lib/types";
  *    mutaciones admin (invalidateCatalogCache → revalidateTag).
  *  · revalidate: 300 actúa como TTL de seguridad (5 min).
  *
- * Solo para SERVER COMPONENTS (home, categorías, ficha de producto).
- * Las rutas API siguen usando cache.ts directamente.
+ * NOTA (fix ISR roto 2025): las páginas que la consumen ya NO usan ISR de
+ * página (`revalidate = 30` → `force-dynamic`) porque la revalidación SWR
+ * del edge dejó de aterrizar en Vercel/Next 16.4 y las entradas quedaban
+ * STALE-forever con el catálogo congelado del build. Estas funciones son
+ * ahora LA capa de caché del storefront: cada render por petición pasa por
+ * aquí (hit ~0 ms) y una mutación admin revalida por tag al instante.
  */
 
 const PRODUCTS_REVALIDATE = 300; // 5 min — alineado con cache.ts
