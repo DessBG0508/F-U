@@ -281,6 +281,7 @@ function toUiProduct(
     isNew: boolean;
     variants: { id: string; sizeMl: number; price: number; oldPrice: number | null; stock: number }[];
     images: { url: string; isPrimary: boolean; sortOrder: number }[];
+    notes: { sortOrder: number; noteType: string; ingredient: string }[];
     reviews: { rating: number }[];
   },
   legacyFallback?: { rating?: number; reviews?: number }
