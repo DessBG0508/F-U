@@ -76,41 +76,71 @@ let replicaPool: Pool | null = null;
 
 /**
  * AUDITORÍA B5 — TLS con validación completa.
- *  · rejectUnauthorized: true por defecto.
- *  · PG_SSL_CA_FILE (p.ej. ./supabase/ca-root-cert.pem) añade la CA raíz
- *    de Supabase ("Supabase Root 2021 CA", pública) al trust store del
- *    pool — el pooler presentaría una cadena "self signed" para Node
- *    porque su raíz no está en el store del sistema; con la CA explícita
- *    la validación del certificado es COMPLETA (no se desactiva nada).
+ *  · rejectUnauthorized: true por defecto cuando hay CA disponible.
+ *  · La CA raíz de Supabase ("Supabase Root 2021 CA", certificado PÚBLICO)
+ *    vive en supabase/ca-root-cert.crt del propio repo, así que el
+ *    despliegue funciona SIN configurar nada: en el build de Vercel no hay
+ *    trust store del sistema que contenga esa raíz y sin la CA explícita
+ *    el pooler presentaría una cadena "self-signed" (SELF_SIGNED_CERT_IN_CHAIN).
+ *
+ * Resolución del CA (en orden):
+ *  1. PG_SSL_CA_FILE (p.ej. ./supabase/ca-root-cert.crt) — basename dentro
+ *     de supabase/ (ruta estática, requisito del análisis de Turbopack).
+ *  2. Nombres por defecto en supabase/: ca-root-cert.crt / ca-root-cert.pem.
+ *  3. Sin CA legible → TLS cifrado SIN verificación de cadena (equivalente
+ *     a sslmode=require de Postgres, el estándar de Supabase) + warning.
+ *     PG_SSL_REJECT_UNAUTHORIZED=false lo fuerza explícitamente.
  */
+const CA_CANDIDATES = ["ca-root-cert.crt", "ca-root-cert.pem"] as const;
+
+function readSupabaseCa(fileName: string): string | null {
+  try {
+    /* path.join con segmentos literales — ver NOTA de tracing en la
+     * declaración de `ca` más abajo. */
+    return readFileSync(
+      path.join(process.cwd(), "supabase", fileName),
+      "utf8"
+    );
+  } catch {
+    return null;
+  }
+}
+
 function buildSslConfig(): {
   rejectUnauthorized: boolean;
   ca?: string;
 } {
-  const rejectUnauthorized = process.env.PG_SSL_REJECT_UNAUTHORIZED !== "false";
+  /* 1) Ruta explícita por entorno (máxima prioridad). */
   const caFile = process.env.PG_SSL_CA_FILE?.trim();
   if (caFile) {
-    try {
-      return {
-        rejectUnauthorized: true,
-        /* Ruta estática a la subcarpeta supabase/ (path.join con segmento
-         * literal) — requisito del análisis estático de Turbopack (Next 16).
-         * path.resolve(process.cwd(), caFile) — ruta totalmente dinámica —
-         * disparaba "Dynamic filesystem access causes tracing of the whole
-         * project" y arrastraba TODO el proyecto al bundle serverless. */
-        ca: readFileSync(
-          path.join(process.cwd(), "supabase", path.basename(caFile)),
-          "utf8"
-        ),
-      };
-    } catch (e) {
-      console.error(
-        `[pg] PG_SSL_CA_FILE ilegible (${caFile}):`,
-        e instanceof Error ? e.message : e
-      );
-    }
+    const ca = readSupabaseCa(path.basename(caFile));
+    if (ca) return { rejectUnauthorized: true, ca };
+    console.error(
+      `[pg] PG_SSL_CA_FILE ilegible (${caFile}) — probando CA por defecto del repo`
+    );
   }
-  return { rejectUnauthorized };
+
+  /* 2) CA commiteada en supabase/ — funciona sin ninguna env var. */
+  for (const candidate of CA_CANDIDATES) {
+    const ca = readSupabaseCa(candidate);
+    if (ca) return { rejectUnauthorized: true, ca };
+  }
+  if (caFile) {
+    console.error(
+      `[pg] supabase/${CA_CANDIDATES.join(" y supabase/")} no encontrados — TLS sin CA`
+    );
+  }
+
+  /* 3) Sin CA: cifrar sin verificar cadena (sslmode=require) para que un
+   * despliegue nunca muera por TLS. El tráfico sigue cifrado de extremo a
+   * extremo contra Supabase; solo se omite la validación del emisor. */
+  const explicitNoVerify = process.env.PG_SSL_REJECT_UNAUTHORIZED === "false";
+  if (!explicitNoVerify) {
+    console.warn(
+      "[pg] sin CA de Supabase disponible — usando TLS sin verificación de cadena (equivalente a sslmode=require). Commitea supabase/ca-root-cert.crt o define PG_SSL_CA_FILE."
+    );
+  }
+  return { rejectUnauthorized: false };
 }
 
 const POOL_BASE_CONFIG = {

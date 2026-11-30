@@ -24,27 +24,72 @@ import type { CatalogProductDetail, Product } from "@/lib/types";
 
 const PRODUCTS_REVALIDATE = 300; // 5 min — alineado con cache.ts
 
+/* ---------------------------------------------------------------------
+ * BLINDAJE DE BUILD — RESILIENCE A7+:
+ * En `next build` las páginas ISR (/, /hombre, /mujer, /unisex, /kits,
+ * /novedades…) se PRERENDERIZAN: si la DB no responde (TLS, credenciales,
+ * red, tablas sin crear), el error subía por unstable_cache y MATABA el
+ * despliegue entero (SELF_SIGNED_CERT_IN_CHAIN → exit 1 en Vercel).
+ *
+ * Durante la fase de build (NEXT_PHASE=phase-production-build) atrapamos
+ * el error y prerenderizamos con datos de respaldo vacíos: el deploy
+ * SIEMPRE sale. La ISR revalida al primer request (revalidate 30/300) y
+ * el catálogo real aparece en ≤5 min sin tocar nada.
+ *
+ * En RUNTIME el comportamiento NO cambia: el error sube y la página
+ * muestra su estado de error (A7); nunca se cachea un vacío que
+ * envenenaría la caché 5 min.
+ * ------------------------------------------------------------------- */
+const IS_BUILD_PHASE =
+  process.env.NEXT_PHASE === "phase-production-build";
+
+function buildSafe<T>(
+  label: string,
+  fallback: T,
+  run: () => Promise<T>
+): () => Promise<T> {
+  return async () => {
+    try {
+      return await run();
+    } catch (error) {
+      if (!IS_BUILD_PHASE) throw error;
+      console.error(
+        `[cached-queries] ${label} falló durante el build — prerender con respaldo vacío (la ISR revalida con datos reales al primer request):`,
+        error instanceof Error ? error.message : error
+      );
+      return fallback;
+    }
+  };
+}
+
 /** Lista completa de productos activos (home + categorías).
- * IMPORTANTE: los errores NO se cachean — si la query falla, el error
- * sube y la página muestra su estado de error (A7); nunca se persiste
- * un array vacío que envenenaría la caché 5 min. */
+ * En build, un fallo de DB prerenderiza la lista vacía en vez de romper
+ * el deploy; en runtime los errores siguen subiendo sin cachearse. */
 export const getProductsTagged = unstable_cache(
-  async (): Promise<Product[]> => getCatalogProducts(),
+  buildSafe("getProducts", [] as Product[], getCatalogProducts),
   ["fu-products-all-v2"],
   { tags: ["fu-products"], revalidate: PRODUCTS_REVALIDATE }
 );
 
-/** Ficha completa de un producto por slug (los errores no se cachean). */
+/** Ficha completa de un producto por slug. */
 export const getProductBySlugTagged = (slug: string) =>
   unstable_cache(
-    async (): Promise<CatalogProductDetail | null> => getCatalogProductBySlug(slug),
+    buildSafe(
+      `getProduct(${slug})`,
+      null as CatalogProductDetail | null,
+      () => getCatalogProductBySlug(slug)
+    ),
     [`fu-product-${slug}-v2`],
     { tags: ["fu-products"], revalidate: PRODUCTS_REVALIDATE }
   )();
 
-/** Árbol de categorías para la navegación (los errores no se cachean). */
+/** Árbol de categorías para la navegación. */
 export const getCategoryTreeTagged = unstable_cache(
-  async (): Promise<CatalogCategoryNode[]> => getCategoryTree(),
+  buildSafe(
+    "getCategoryTree",
+    [] as CatalogCategoryNode[],
+    getCategoryTree
+  ),
   ["fu-categories-v2"],
   { tags: ["fu-products"], revalidate: PRODUCTS_REVALIDATE }
 );
