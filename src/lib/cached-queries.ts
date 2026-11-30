@@ -43,6 +43,11 @@ const PRODUCTS_REVALIDATE = 300; // 5 min — alineado con cache.ts
 const IS_BUILD_PHASE =
   process.env.NEXT_PHASE === "phase-production-build";
 
+/* Labels de consultas que fallaron durante el prerender — las páginas ISR
+ * lo consultan (buildQueryFailed) para mostrar el aviso A7 en el HTML
+ * prerenderizado en vez de un inicio vacío "silencioso". */
+const BUILD_FAIL_LABELS = new Set<string>();
+
 function buildSafe<T>(
   label: string,
   fallback: T,
@@ -53,6 +58,7 @@ function buildSafe<T>(
       return await run();
     } catch (error) {
       if (!IS_BUILD_PHASE) throw error;
+      BUILD_FAIL_LABELS.add(label);
       console.error(
         `[cached-queries] ${label} falló durante el build — prerender con respaldo vacío (la ISR revalida con datos reales al primer request):`,
         error instanceof Error ? error.message : error
@@ -60,6 +66,14 @@ function buildSafe<T>(
       return fallback;
     }
   };
+}
+
+/** ¿Falló esta consulta durante el prerender del build? Permite que la
+ * página estática distinga "catálogo vacío" de "DB no disponible al
+ * construir" y muestre el aviso de recuperación. En runtime el error sube
+ * por la vía normal y este registro es irrelevante. */
+export function buildQueryFailed(label: string): boolean {
+  return BUILD_FAIL_LABELS.has(label);
 }
 
 /** Lista completa de productos activos (home + categorías).

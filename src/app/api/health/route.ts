@@ -3,6 +3,7 @@ import { cacheStats, CACHE_BACKEND } from "@/lib/cache";
 import { DATA_BACKEND } from "@/lib/data";
 import { getRecentErrors, getCounters } from "@/lib/monitoring";
 import { rateLimit, clientIp, rateLimitedResponse } from "@/lib/rate-limit";
+import type { DbConfigInfo } from "@/lib/pg";
 
 export const dynamic = "force-dynamic";
 
@@ -24,9 +25,13 @@ export async function GET(req: Request) {
   const started = performance.now();
   let dbStatus = "ok";
   let dbLatencyMs: number | null = null;
+  let dbError: string | undefined;
+  let dbHint: string | undefined;
+  let dbConfig: DbConfigInfo | null = null;
   try {
     if (DATA_BACKEND === "postgres") {
-      const { pgQuery } = await import("@/lib/pg");
+      const { pgQuery, describeDbConfig, pgErrorHint } = await import("@/lib/pg");
+      dbConfig = describeDbConfig();
       await pgQuery("select 1");
     } else {
       const { db } = await import("@/lib/db");
@@ -35,6 +40,14 @@ export async function GET(req: Request) {
     dbLatencyMs = Math.round((performance.now() - started) * 100) / 100;
   } catch (error) {
     dbStatus = "error";
+    dbError = (error instanceof Error ? error.message : String(error))
+      .slice(0, 300);
+    try {
+      const { pgErrorHint } = await import("@/lib/pg");
+      dbHint = pgErrorHint(error);
+    } catch {
+      /* pg no disponible — sin pista */
+    }
     console.error("[health] DB check falló:", error);
   }
 
@@ -46,7 +59,15 @@ export async function GET(req: Request) {
       ok: dbStatus === "ok",
       uptimeSec: Math.round((Date.now() - BOOTED_AT) / 1000),
       backend: DATA_BACKEND,
-      db: { status: dbStatus, latencyMs: dbLatencyMs },
+      db: {
+        status: dbStatus,
+        latencyMs: dbLatencyMs,
+        /* Diagnóstico para el operador: configuración (sin secretos) +
+         * mensaje corto + pista de arreglo según código de error. */
+        config: dbConfig,
+        error: dbError,
+        hint: dbHint,
+      },
       cache: {
         backend: CACHE_BACKEND,
         entries: stats.entriesMemory,

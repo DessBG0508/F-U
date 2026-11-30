@@ -106,6 +106,9 @@ function readSupabaseCa(fileName: string): string | null {
   }
 }
 
+/** ¿Se cargó una CA y se valida la cadena TLS? (para /api/health). */
+let caValidated = false;
+
 function buildSslConfig(): {
   rejectUnauthorized: boolean;
   ca?: string;
@@ -114,7 +117,10 @@ function buildSslConfig(): {
   const caFile = process.env.PG_SSL_CA_FILE?.trim();
   if (caFile) {
     const ca = readSupabaseCa(path.basename(caFile));
-    if (ca) return { rejectUnauthorized: true, ca };
+    if (ca) {
+      caValidated = true;
+      return { rejectUnauthorized: true, ca };
+    }
     console.error(
       `[pg] PG_SSL_CA_FILE ilegible (${caFile}) — probando CA por defecto del repo`
     );
@@ -123,7 +129,10 @@ function buildSslConfig(): {
   /* 2) CA commiteada en supabase/ — funciona sin ninguna env var. */
   for (const candidate of CA_CANDIDATES) {
     const ca = readSupabaseCa(candidate);
-    if (ca) return { rejectUnauthorized: true, ca };
+    if (ca) {
+      caValidated = true;
+      return { rejectUnauthorized: true, ca };
+    }
   }
   if (caFile) {
     console.error(
@@ -143,6 +152,194 @@ function buildSslConfig(): {
   return { rejectUnauthorized: false };
 }
 
+/** ¿Se validó la cadena TLS contra la CA de Supabase? (diagnóstico). */
+export function isCaValidated(): boolean {
+  return caValidated;
+}
+
+/* ---------------------------------------------------------------------
+ * AUTOCURACIÓN DE LA URL DEL POOLER (28P01):
+ * El pooler de Supabase (host *.pooler.supabase.com) exige el usuario
+ * "postgres.<project-ref>" (p.ej. postgres.fjxopzaaqgcllqdeuzzz). Si la
+ * env var trae "postgres" a secas la autenticación SIEMPRE falla con
+ * 28P01. Si podemos deducir el ref desde SUPABASE_URL /
+ * NEXT_PUBLIC_SUPABASE_URL (https://<ref>.supabase.co) reescribimos el
+ * usuario automáticamente; si no, avisamos con el arreglo exacto.
+ * ------------------------------------------------------------------- */
+const SUPABASE_REF_RE = /^[a-z0-9]{20}$/;
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function extractProjectRef(rawUrl: string | undefined): string | null {
+  if (!rawUrl?.trim()) return null;
+  try {
+    const host = new URL(rawUrl).hostname; // <ref>.supabase.co
+    const first = host.split(".")[0];
+    return SUPABASE_REF_RE.test(first) ? first.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+let warnedUrlOnce = false;
+function warnUrlOnce(message: string): void {
+  if (warnedUrlOnce) return;
+  warnedUrlOnce = true;
+  console.error(`[pg] ${message}`);
+}
+
+/** Normaliza SUPABASE_DB_URL antes de crear el Pool: repara el usuario
+ * del pooler y diagnostica URLs no parseables (contraseña sin escapar). */
+export function normalizeSupabaseDbUrl(rawUrl: string): string {
+  let u: URL;
+  try {
+    u = new URL(rawUrl);
+  } catch {
+    warnUrlOnce(
+      "SUPABASE_DB_URL no se puede parsear como URL — si la contraseña contiene caracteres especiales (&, @, #, /) deben ir URL-encoded: & -> %26. La conexión fallará."
+    );
+    return rawUrl;
+  }
+
+  const user = safeDecode(u.username);
+  if (
+    u.hostname.endsWith(".pooler.supabase.com") &&
+    (user === "postgres" || user === "postgres.")
+  ) {
+    const ref =
+      process.env.SUPABASE_PROJECT_REF?.trim() ||
+      extractProjectRef(process.env.SUPABASE_URL) ||
+      extractProjectRef(process.env.NEXT_PUBLIC_SUPABASE_URL);
+    if (ref && SUPABASE_REF_RE.test(ref)) {
+      u.username = `postgres.${ref}`;
+      console.warn(
+        `[pg] SUPABASE_DB_URL usaba usuario "postgres" en el pooler — normalizado a "postgres.${ref.slice(0, 4)}…" (el pooler exige postgres.<project-ref>).`
+      );
+      return u.toString();
+    }
+    warnUrlOnce(
+      'SUPABASE_DB_URL apunta al pooler con usuario "postgres" a secas: el login fallará (28P01). Debe ser "postgres.<project-ref>" — cópiala de Supabase → Connect → Connection pooling. (Define NEXT_PUBLIC_SUPABASE_URL para autocuración automática.)'
+    );
+  }
+  return rawUrl;
+}
+
+/* ---------------------------------------------------------------------
+ * DIAGNÓSTICO SEGURO para /api/health — nunca incluye la contraseña y
+ * recorta el project-ref (endpoint público de monitoreo).
+ * ------------------------------------------------------------------- */
+export type DbConfigInfo = {
+  host: string;
+  port: string;
+  user: string;
+  database: string;
+  pooler: boolean;
+  usernameFormatOk: boolean;
+  caValidated: boolean;
+  urlParseable: boolean;
+};
+
+function maskRef(value: string): string {
+  return value.length <= 8
+    ? value
+    : `${value.slice(0, 4)}…${value.slice(-2)}`;
+}
+
+export function describeDbConfig(): DbConfigInfo | null {
+  const raw = process.env.SUPABASE_DB_URL?.trim();
+  if (!raw) return null;
+
+  const info: DbConfigInfo = {
+    host: "",
+    port: "?",
+    user: "",
+    database: "?",
+    pooler: raw.includes("pooler.supabase.com"),
+    usernameFormatOk: false,
+    caValidated,
+    urlParseable: true,
+  };
+
+  let u: URL | null = null;
+  try {
+    u = new URL(raw);
+  } catch {
+    info.urlParseable = false;
+    info.host = "(URL no parseable — probable contraseña sin URL-encode)";
+    info.user = "?";
+    return info;
+  }
+
+  const isPoolerHost = u.hostname.endsWith(".pooler.supabase.com");
+  const directMatch = u.hostname.match(
+    /^db\.([a-z0-9]{20})\.supabase\.(co|com)$/i
+  );
+  info.host = isPoolerHost
+    ? u.hostname /* host compartido del pooler — sin datos privados */
+    : directMatch
+      ? `db.${maskRef(directMatch[1])}.supabase.${directMatch[2]}`
+      : u.hostname;
+  info.port = u.port || "5432";
+  info.database = u.pathname.replace(/^\//, "") || "(vacío)";
+
+  const user = safeDecode(u.username);
+  const dot = user.indexOf(".");
+  if (isPoolerHost) {
+    /* En el pooler el ref vive en el usuario: lo recortamos igual. */
+    info.user =
+      dot === -1
+        ? user
+        : `${user.slice(0, dot)}.${maskRef(user.slice(dot + 1))}`;
+    info.usernameFormatOk =
+      user.startsWith("postgres.") &&
+      SUPABASE_REF_RE.test(user.slice("postgres.".length));
+  } else {
+    info.user = user || "(vacío)";
+    info.usernameFormatOk = user.length > 0;
+  }
+  return info;
+}
+
+/* ---------------------------------------------------------------------
+ * PISTA DE ARREGLO por código de error — texto operativo que /api/health
+ * expone para que el fallo se resuelva sin leer logs de Vercel.
+ * ------------------------------------------------------------------- */
+export function pgErrorHint(error: unknown): string {
+  const code =
+    ((error as { code?: string } | null)?.code ??
+      (error instanceof Error && error.cause
+        ? (error.cause as { code?: string }).code
+        : undefined) ??
+      "") as string;
+
+  switch (code) {
+    case "28P01":
+      return "28P01 — usuario/contraseña rechazados. Fix: copia la cadena EXACTA de Supabase → Connect → Connection pooling (puerto 6543) en la env var SUPABASE_DB_URL de Vercel (Production + Preview) y haz Redeploy. La contraseña debe ir URL-encoded (& -> %26); si rotaste la contraseña de la DB, actualiza también esta URL.";
+    case "28000":
+      return '28000 — autorización rechazada: en el pooler el usuario debe ser "postgres.<project-ref>" (no "postgres" a secas). Copia la cadena de Supabase → Connect → Connection pooling.';
+    case "3D000":
+      return "3D000 — base de datos inexistente: la URL debe terminar en /postgres (base por defecto de Supabase).";
+    case "42P01":
+      return "42P01 — tabla inexistente: aplica la migración SQL del repo (supabase/*.sql) en el SQL Editor de Supabase.";
+    case "ECONNREFUSED":
+    case "ETIMEDOUT":
+    case "ENOTFOUND":
+      return `${code} — host/puerto inalcanzable: revisa host y puerto de SUPABASE_DB_URL (pooler = 6543; el 5432 directo no funciona en Vercel por IPv6).`;
+    case "SELF_SIGNED_CERT_IN_CHAIN":
+    case "DEPTH_ZERO_SELF_SIGNED_CERT":
+    case "CERT_HAS_EXPIRED":
+      return `${code} — TLS: la CA raíz de Supabase ya está commiteada en supabase/ca-root-cert.crt; si falta, define PG_SSL_CA_FILE con su ruta.`;
+    default:
+      return "Error de conexión a la base de datos — revisa SUPABASE_DB_URL (cadena de Connection pooling, puerto 6543, contraseña URL-encoded).";
+  }
+}
+
 const POOL_BASE_CONFIG = {
   /* AUDITORÍA B5: TLS con validación de certificado activada por defecto
    * (rejectUnauthorized: true). Con PG_SSL_CA_FILE se valida contra la
@@ -160,8 +357,14 @@ export function getPgPool(): Pool {
   if (!url) throw new Error("SUPABASE_DB_URL no está definido en .env");
   if (!pool) {
     pool = new Pool({
-      connectionString: url,
+      connectionString: normalizeSupabaseDbUrl(url),
       ...POOL_BASE_CONFIG,
+    });
+    /* Un cliente que se cae en idle emite 'error' en el Pool: sin listener
+     * sería un uncaughtException y tumbaría la Lambda entera. */
+    pool.on("error", (err) => {
+      console.error("[pg] error en cliente idle del pool:", err.message);
+      void captureError(err, { tags: { kind: "pg-pool-error" } });
     });
   }
   return pool;
@@ -173,8 +376,12 @@ function getReplicaPool(): Pool | null {
   if (!url) return null;
   if (!replicaPool) {
     replicaPool = new Pool({
-      connectionString: url,
+      connectionString: normalizeSupabaseDbUrl(url),
       ...POOL_BASE_CONFIG,
+    });
+    replicaPool.on("error", (err) => {
+      console.error("[pg] error en cliente idle de la réplica:", err.message);
+      void captureError(err, { tags: { kind: "pg-pool-error" } });
     });
   }
   return replicaPool;

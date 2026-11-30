@@ -1,6 +1,6 @@
 import { JsonLd } from "@/components/fu/json-ld";
 import { Storefront } from "@/components/fu/storefront";
-import { getProductsTagged } from "@/lib/cached-queries";
+import { buildQueryFailed, getProductsTagged } from "@/lib/cached-queries";
 import { getSettings } from "@/lib/data";
 import { DEFAULT_SETTINGS, type SiteSettings } from "@/lib/settings";
 import { organizationJsonLd, websiteJsonLd } from "@/lib/seo";
@@ -22,6 +22,12 @@ export default async function Home() {
   } catch (error) {
     catalogFailed = true;
     console.error("No se pudo cargar el catálogo:", error);
+  }
+  /* buildSafe protege el deploy prerenderizando vacío si la DB no responde
+   * durante el build — pero eso no debe disfrazarse de "catálogo vacío":
+   * mostramos el aviso A7 también en ese caso. */
+  if (!catalogFailed && buildQueryFailed("getProducts")) {
+    catalogFailed = true;
   }
 
   // JSON-LD de la home: Organization (logo, contacto, redes desde /admin)
