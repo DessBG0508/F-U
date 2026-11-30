@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { apiFetch, botFields } from "@/lib/api-client";
 import { TurnstileWidget } from "@/components/fu/turnstile";
 
@@ -10,6 +11,49 @@ import { TurnstileWidget } from "@/components/fu/turnstile";
  * El token se lee del searchParams en el estado inicial (cliente).
  * AUDITORÍA B12: honeypot + time-trap + Turnstile.
  */
+
+/** Input de contraseña con ojo mostrar/ocultar — consistente con
+ * /cuenta (PasswordField) y el cambio de contraseña (PasswordInput). */
+function PasswordEyeField({
+  id,
+  value,
+  onChange,
+  label,
+  placeholder,
+}: {
+  id: string;
+  value: string;
+  onChange: (v: string) => void;
+  label: string;
+  placeholder?: string;
+}) {
+  const [show, setShow] = useState(false);
+  return (
+    <span className="relative block">
+      <input
+        id={id}
+        type={show ? "text" : "password"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        required
+        minLength={12}
+        aria-label={label}
+        placeholder={placeholder}
+        className="focusable h-11 w-full rounded-xl border border-ink/12 bg-white px-4 pr-11 text-[13px] text-ink"
+      />
+      <button
+        type="button"
+        onClick={() => setShow((v) => !v)}
+        aria-label={show ? "Ocultar contraseña" : "Mostrar contraseña"}
+        aria-pressed={show}
+        className="focusable absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-pearl hover:text-gold-deep"
+      >
+        {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
+    </span>
+  );
+}
+
 export default function RestablecerPage() {
   const [token, setToken] = useState(
     () =>
@@ -106,14 +150,11 @@ export default function RestablecerPage() {
               <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-ink/70" htmlFor="pw">
                 Nueva contraseña
               </label>
-              <input
+              <PasswordEyeField
                 id="pw"
-                type="password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={12}
-                className="focusable h-11 w-full rounded-xl border border-ink/12 bg-white px-4 text-[13px] text-ink"
+                onChange={setPassword}
+                label="Nueva contraseña"
                 placeholder="Mínimo 12 caracteres"
               />
             </div>
@@ -121,14 +162,11 @@ export default function RestablecerPage() {
               <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-ink/70" htmlFor="pw2">
                 Repite la contraseña
               </label>
-              <input
+              <PasswordEyeField
                 id="pw2"
-                type="password"
                 value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                required
-                minLength={12}
-                className="focusable h-11 w-full rounded-xl border border-ink/12 bg-white px-4 text-[13px] text-ink"
+                onChange={setConfirm}
+                label="Repite la contraseña"
               />
             </div>
             {error ? <p className="text-[12.5px] text-destructive">{error}</p> : null}
