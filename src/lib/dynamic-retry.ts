@@ -84,7 +84,9 @@ export function installChunkHealListener(): void {
   listenerInstalled = true;
   const onErr = (e: Event | PromiseRejectionEvent) => {
     const reason =
-      "reason" in e ? e.reason : (e as ErrorEvent).error ?? e.message;
+      "reason" in e
+        ? e.reason
+        : (e as ErrorEvent).error ?? (e as ErrorEvent).message;
     if (isChunkFailure(reason)) healOnce();
   };
   window.addEventListener("error", onErr);

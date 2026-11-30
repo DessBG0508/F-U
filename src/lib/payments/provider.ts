@@ -25,7 +25,9 @@ import {
   COMPROBANTE_MIME_TYPES,
   MAX_COMPROBANTE_BYTES,
   MAX_COMPROBANTE_MB,
+  DEPOSIT_RATE,
   depositAmount,
+  remainingAmount,
 } from "@/lib/payments/constants";
 
 /* Constantes compartidas (re-export server-safe para rutas API) */
