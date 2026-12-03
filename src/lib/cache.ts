@@ -14,7 +14,7 @@
  *
  * Namespaces con estadísticas hit/miss (expuestas en /api/health para
  * verificar el criterio "cache hit ratio > 80%"):
- *   settings  → CMS completo   (TTL 10 min, invalidado al escribir)
+ *   settings  → CMS completo   (TTL 1 h, invalidado al escribir)
  *   products  → catálogo       (TTL 5 min, invalidado al mutar)
  *   search    → índice de búsqueda (TTL 5 min, invalidado al mutar)
  *   sessions  → sesiones y sid revocados
